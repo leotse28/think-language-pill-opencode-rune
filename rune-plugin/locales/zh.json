@@ -1,0 +1,11 @@
+{
+    "pill.label": "思考语言：{{mode}}",
+    "mode.auto": "自动",
+    "mode.zh": "中文思考",
+    "mode.en": "English",
+    "command.title": "思考语言：设置推理语言",
+    "command.description": "选择推理语言：auto / zh / en，不带参数则循环切换。",
+    "command.usage": "用法：/think-lang auto|zh|en（当前：{{current}}）",
+    "switch.done": "推理语言已切换：{{mode}}",
+    "pref.failed": "无法写入推理语言偏好文件。"
+}

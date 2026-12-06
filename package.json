@@ -1,0 +1,43 @@
+{
+  "name": "think-language-pill",
+  "version": "3.0.0",
+  "description": "Reasoning-language pill for OpenCode (Rune): click the composer pill to switch the model's thinking language (Auto / Chinese / English), with a per-mode sampling temperature applied to every model request.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src",
+    "lib",
+    "test",
+    "rune-plugin",
+    "README.md",
+    "README.zh-CN.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node test/test.mjs"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "opencode2",
+    "opencode-rune",
+    "reasoning-language",
+    "temperature",
+    "composer-pill"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@opencode/plugin": "^2.3.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/leotse28/think-language-pill-opencode-rune.git"
+  }
+}
