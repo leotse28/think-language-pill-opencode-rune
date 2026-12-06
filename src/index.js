@@ -1,5 +1,5 @@
 /**
- * think-language-temperature — OpenCode 2 plugin entrypoint (v3.0.0)
+ * think-language-pill — OpenCode 2 plugin entrypoint (v1.1.0)
  *
  * The reasoning language is a user choice, not a conversation step: the Rune
  * desktop plugin "think-lang" renders a composer pill (自动 / 中文思考 /
@@ -10,8 +10,12 @@
  * Mode resolution, strongest first:
  * - a valid `[think:zh|en|auto]` marker in the session's first user message
  *   (per-session override, kept for backward compatibility);
- * - the shared preference file's mode (global, set from the composer pill or
- *   the /think-lang command);
+ * - the session's own mode, set from the composer pill or the /think-lang
+ *   command in that session (per-session, persisted in
+ *   think-language-sessions.json; the GUI announces a choice through
+ *   think-language-session-pref.json);
+ * - the shared preference file's mode (a hand-edited global fallback; the
+ *   GUI no longer writes it);
  * - "auto": no language directive, default temperature.
  *
  * Applied per model request (context / compaction / generate / title):
@@ -33,7 +37,7 @@
  * entrypoint here.
  */
 
-import { appendFileSync, mkdirSync, statSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 
 import {
@@ -45,9 +49,19 @@ import {
   parseThinkMarker,
 } from "../lib/think-language-temperature-core.js";
 import { readPref } from "../lib/think-language-temperature-pref.js";
+import {
+  MAX_SESSION_MODES,
+  SESSION_EVENT_PATH,
+  SESSIONS_PATH,
+} from "../lib/think-language-temperature-core.js";
+import {
+  parseSessionEvent,
+  readSessionsFile,
+  writeSessionsFile,
+} from "../lib/think-language-temperature-sessions.js";
 
 const PLUGIN_ID = "think-language-temperature";
-const PLUGIN_VERSION = "3.0.0";
+const PLUGIN_VERSION = "1.1.0";
 
 /**
  * OpenCode 2 provides the `@opencode/plugin` module to plugins at runtime.
@@ -67,10 +81,20 @@ const firstMessageCache = new Map();
 /**
  * Per-session marker override, keyed by sessionID. Set when the session's
  * first user message carries a valid [think:...] marker; the marker wins over
- * the global preference for that session.
+ * every other source for that session. Derived from the first message on
+ * each run, so it needs no persistence.
  */
 const sessionModes = new Map();
-const MAX_SESSION_MODES = 2000;
+const MAX_MARKER_SESSIONS = 2000;
+
+/**
+ * Per-session pill choice, keyed by sessionID: `{mode, updatedAt}`. Set when
+ * the GUI announces a choice for a session (single-event file), restored from
+ * think-language-sessions.json on startup, and persisted back on every
+ * change. Capped at MAX_SESSION_MODES (50), matching the host's own
+ * per-session store limit; older entries fall back to the global preference.
+ */
+const pillModes = new Map();
 
 function extractRequestMessageText(message) {
   if (!message || typeof message !== "object") return "";
@@ -233,6 +257,88 @@ function prependSyntheticInstruction(message, instruction) {
   return false;
 }
 
+/**
+ * Persist pillModes to disk, newest first, capped at MAX_SESSION_MODES.
+ * Failures are swallowed: persistence is an optimization, the in-memory map
+ * still drives the current process.
+ */
+function persistSessions() {
+  try {
+    writeSessionsFile(
+      SESSIONS_PATH,
+      [...pillModes.entries()].map(([sessionId, value]) => ({
+        sessionId,
+        mode: value.mode,
+        updatedAt: value.updatedAt,
+      })),
+    );
+  } catch {
+    // Persistence must never break a model request.
+  }
+}
+
+/**
+ * Merge one GUI event into pillModes and persist. Returns true when the
+ * map changed.
+ */
+function mergeSessionEvent(event) {
+  if (!event) return false;
+  const existing = pillModes.get(event.sessionId);
+  if (existing && existing.mode === event.mode) {
+    // Same choice again (e.g. re-applied after a restart): refresh the
+    // timestamp only when the event carries a newer one.
+    if (event.updatedAt && event.updatedAt !== existing.updatedAt) {
+      existing.updatedAt = event.updatedAt;
+      persistSessions();
+    }
+    return false;
+  }
+  pillModes.set(event.sessionId, {
+    mode: event.mode,
+    updatedAt: event.updatedAt,
+  });
+  if (pillModes.size > MAX_SESSION_MODES) {
+    // Evict the oldest by updatedAt.
+    let oldestKey = null;
+    let oldestTime = "";
+    for (const [key, value] of pillModes) {
+      const time = String(value.updatedAt ?? "");
+      if (oldestKey === null || time < oldestTime) {
+        oldestKey = key;
+        oldestTime = time;
+      }
+    }
+    if (oldestKey !== null) pillModes.delete(oldestKey);
+  }
+  persistSessions();
+  return true;
+}
+
+// Session-event cache: the single-event file is re-read only when its mtime
+// changes, so a pill click takes effect on the next model request without
+// polling cost. A failed parse does not advance the cached mtime, so a
+// partially written file is retried on the next request.
+let sessionEventCache = { mtimeMs: null };
+
+function checkSessionEvent() {
+  let mtimeMs;
+  try {
+    mtimeMs = statSync(SESSION_EVENT_PATH).mtimeMs;
+  } catch {
+    return;
+  }
+  if (sessionEventCache.mtimeMs === mtimeMs) return;
+  let event = null;
+  try {
+    event = parseSessionEvent(readFileSync(SESSION_EVENT_PATH, "utf8"));
+  } catch {
+    event = null;
+  }
+  if (event === null) return; // keep the old mtime; retry later
+  sessionEventCache.mtimeMs = mtimeMs;
+  mergeSessionEvent(event);
+}
+
 // Preference cache: the file is re-read only when its mtime changes, so a
 // pill click takes effect on the next model request without polling cost.
 let prefCache = { mtimeMs: null, pref: null };
@@ -278,16 +384,18 @@ const server = Plugin.define({
         if (marker.validCount > 0 && sessionID) {
           if (sessionModes.get(sessionID) !== marker.mode) {
             sessionModes.set(sessionID, marker.mode);
-            if (sessionModes.size > MAX_SESSION_MODES) {
+            if (sessionModes.size > MAX_MARKER_SESSIONS) {
               const oldest = sessionModes.keys().next().value;
               if (oldest !== undefined) sessionModes.delete(oldest);
             }
           }
         }
 
+        checkSessionEvent();
         const pref = currentPref();
         const markerMode = sessionID ? sessionModes.get(sessionID) : undefined;
-        const mode = markerMode ?? pref?.mode ?? "auto";
+        const pillMode = sessionID ? pillModes.get(sessionID)?.mode : undefined;
+        const mode = markerMode ?? pillMode ?? pref?.mode ?? "auto";
         // Same constants the pill menu displays, so the shown value and the
         // applied value can never drift apart.
         const temperature = getTemperature(mode);
@@ -331,7 +439,7 @@ const server = Plugin.define({
               mode,
               action: "appended-language-instruction",
               injectedParts: injected,
-              source: pref ? "pref" : "default",
+              source: markerMode ? "marker" : pillMode ? "session" : pref ? "pref" : "default",
             });
           }
         }
@@ -348,17 +456,35 @@ const server = Plugin.define({
           temperature,
           validCount: marker.validCount,
           markerFound: marker.validCount > 0,
-          source: markerMode ? "marker" : pref ? "pref" : "default",
+          source: markerMode ? "marker" : pillMode ? "session" : pref ? "pref" : "default",
         });
 
         logToOpenCode(
           { source: "info" },
-          `${kind} temperature=${temperature} mode=${mode} source=${markerMode ? "marker" : pref ? "pref" : "default"}`,
+          `${kind} temperature=${temperature} mode=${mode} source=${markerMode ? "marker" : pillMode ? "session" : pref ? "pref" : "default"}`,
         );
       } catch {
         // Request transformation must never break a model call.
       }
     };
+
+    // Restore per-session pill choices saved by a previous run.
+    const restored = readSessionsFile(SESSIONS_PATH);
+    if (restored) {
+      for (const entry of restored) {
+        pillModes.set(entry.sessionId, {
+          mode: entry.mode,
+          updatedAt: entry.updatedAt,
+        });
+      }
+      if (pillModes.size > MAX_SESSION_MODES) {
+        const sorted = [...pillModes.entries()]
+          .sort((a, b) => String(b[1].updatedAt ?? "").localeCompare(String(a[1].updatedAt ?? "")))
+          .slice(0, MAX_SESSION_MODES);
+        pillModes.clear();
+        for (const [key, value] of sorted) pillModes.set(key, value);
+      }
+    }
 
     await ctx.session.hook("context", (event) => applyRequest(event, "context"));
     await ctx.session.hook("compaction", (event) => applyRequest(event, "compaction"));
@@ -368,6 +494,7 @@ const server = Plugin.define({
     return () => {
       firstMessageCache.clear();
       sessionModes.clear();
+      pillModes.clear();
     };
   },
 });

@@ -1,4 +1,4 @@
-# Install script for think-language-temperature v3 (Windows).
+# Install script for think-language-pill v3.1 (Windows).
 # Installs both halves:
 #   1. The server plugin (this package) into ~/.config/opencode/plugins/ -
 #      applies the mode's temperature and reasoning-language directive to
@@ -35,6 +35,7 @@ Copy-Item (Join-Path $repoRoot "package.json") $targetPluginDir -Force
 Copy-Item (Join-Path $repoRoot "src\index.js") (Join-Path $targetPluginDir "src") -Force
 Copy-Item (Join-Path $repoRoot "lib\think-language-temperature-core.js") (Join-Path $targetPluginDir "lib") -Force
 Copy-Item (Join-Path $repoRoot "lib\think-language-temperature-pref.js") (Join-Path $targetPluginDir "lib") -Force
+Copy-Item (Join-Path $repoRoot "lib\think-language-temperature-sessions.js") (Join-Path $targetPluginDir "lib") -Force
 
 Write-Host "installed server plugin -> $targetPluginDir"
 

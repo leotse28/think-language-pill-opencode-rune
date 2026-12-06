@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.1.0 — 2026-12-06
+
+**The reasoning language is now per-session.**
+
+Version numbering restarts at 1.x for this repository; this release continues
+the think-language-temperature lineage (v3.0.0 there).
+
+- Fixed: every session shared one reasoning-language choice (the global
+  preference file). The composer pill and /think-lang now set the mode for
+  the session they act on; other sessions keep their own choice.
+- The GUI pill reads and writes the host's per-session Store
+  (Store.SessionValue, scope "session"): each session's choice survives
+  restarts, capped at the host's limit of 50 sessions.
+- GUI -> server bridge changed from one global preference file to a
+  single-event file (~/.local/share/opencode/think-language-session-pref.json):
+  the pill writes the session's latest choice; the server plugin merges it
+  into its per-session map (mtime-cached read) and persists the map in
+  ~/.local/share/opencode/think-language-sessions.json, capped at 50 entries
+  (newest wins), so choices survive server restarts.
+- Mode resolution, strongest first: [think:...] first-message marker >
+  the session's own pill choice > a hand-edited global preference
+  (think-language-pref.json) > "auto". The GUI no longer writes the global
+  preference file; it remains available as a hand-edited global fallback.
+- The /think-lang command callback carries no session id, so it acts on the
+  session whose composer last rendered the pill; it now requires an open
+  session (requiresSession).
+- install.sh: copies the new sessions module, drops the dead state.js copy,
+  and its closing message no longer describes the removed v2 dialog.
+- Server plugin version 3.1.0; Rune plugin version 1.1.0 (store scope
+  "session").
+
 ## 3.0.0 — 2026-12-06
 
 **The reasoning language is now a button, not a conversation step.**

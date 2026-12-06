@@ -1,7 +1,7 @@
 {
   "name": "think-language-pill",
-  "version": "3.0.0",
-  "description": "Reasoning-language pill for OpenCode (Rune): click the composer pill to switch the model's thinking language (Auto / Chinese / English), with a per-mode sampling temperature applied to every model request.",
+  "version": "1.1.0",
+  "description": "Per-session reasoning-language control for OpenCode (Rune): a composer pill switches the model's thinking language (Auto / Chinese / English) for the current session, with a per-mode sampling temperature applied to that session's model requests.",
   "type": "module",
   "main": "src/index.js",
   "exports": {

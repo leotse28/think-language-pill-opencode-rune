@@ -4,8 +4,9 @@
     "mode.zh": "Chinese",
     "mode.en": "English",
     "command.title": "Think Language: set reasoning language",
-    "command.description": "Choose the reasoning language: auto, zh or en. Without an argument it cycles.",
+    "command.description": "Set THIS session's reasoning language (Auto / Chinese / English)",
     "command.usage": "Usage: /think-lang auto|zh|en (current: {{current}})",
     "switch.done": "Reasoning language: {{mode}}",
-    "pref.failed": "Could not write the reasoning-language preference file."
+    "pref.failed": "Could not write the reasoning-language preference file.",
+    "command.noSession": "Open a session first - /think-lang sets the current session's language"
 }

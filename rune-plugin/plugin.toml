@@ -1,13 +1,13 @@
 #:schema https://raw.githubusercontent.com/anomalyco/opencode-rune/dev/plugins/plugin.schema.json
 id = "think-lang"
 name = "Think Language"
-version = "1.0.0"
+version = "1.1.0"
 contract = "1.15"
-description = "Set the model's reasoning language from the composer - one pill, click to pick Auto / Chinese / English"
+description = "Set each session's reasoning language from the composer - one pill, click to cycle Auto / Chinese / English for that session"
 entry = "init.js"
 authors = ["leotse28"]
 license = "MIT"
 
 [[stores]]
 name = "mode"
-scope = "global"
+scope = "session"
